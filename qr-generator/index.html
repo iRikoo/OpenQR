@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpenQR — Turn any link into a QR code</title>
+  <meta name="description" content="Free, unlimited QR code generator. No sign-up, no tracking, everything runs in your browser." />
+  <script>
+    // Apply theme before paint to avoid a flash
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; // "system"
+      document.documentElement.setAttribute("data-theme", t);
+      document.documentElement.classList.add("js");
+    })();
+  </script>
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet" type="text/css" />
+  <!-- Vercel Web Analytics (anonymous page views; works once enabled in the Vercel dashboard) -->
+  <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+  <script defer src="/_vercel/insights/script.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
+  <style>
+    :root { --bg: #fbfbfd; --card: #ffffff; --muted: #6e6e73; --line: rgba(0,0,0,.08); --ink: #1d1d1f; --danger: #d70015; }
+    [data-theme="dark"] { --bg: #000000; --card: #1c1c1e; --muted: #98989d; --line: rgba(255,255,255,.12); --ink: #f5f5f7; --danger: #ff453a; }
+    html { -webkit-font-smoothing: antialiased; }
+    body {
+      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      letter-spacing: -0.01em;
+      transition: background .3s;
+    }
+    .muted { color: var(--muted); }
+    .card-apple {
+      background: var(--card); border-radius: 28px; border: 1px solid var(--line);
+      box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 40px rgba(0,0,0,.06);
+    }
+    [data-theme="dark"] .card-apple { box-shadow: none; }
+    .nav-blur { background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--line); }
+    .hero-title { font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; }
+    .gradient-text { color: inherit; }
+    .field { background: transparent; border: 1px solid var(--line); border-radius: 14px; }
+    .field:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 4px rgba(127,127,127,.22); }
+    .btn-apple { background: var(--ink); color: var(--bg); border:none; border-radius:999px; font-weight:500; }
+    .btn-apple:hover { opacity:.82; }
+    .btn-soft { background: transparent; border: 1px solid var(--line); border-radius: 999px; font-weight:500; }
+    .btn-soft:hover { background: rgba(127,127,127,.12); }
+    .btn-apple[disabled] { background: var(--ink) !important; color: var(--bg) !important; opacity: .35; }
+    .btn-soft[disabled] { background: transparent !important; color: inherit !important; border: 1px solid var(--line) !important; opacity: .45; }
+    .help { position: relative; display: inline-flex; align-items: center; justify-content: center; line-height: 1; padding: 0; box-sizing: border-box; flex: none; text-align: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); font-size: 11px; font-weight: 600; color: var(--muted); cursor: help; }
+    .help:hover, .help:focus { color: var(--ink); border-color: var(--ink); outline: none; }
+    .help-tip { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-30%) translateY(4px); width: 230px; padding: 12px 14px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 400; line-height: 1.55; text-align: left; letter-spacing: 0; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; z-index: 20; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+    .help:hover .help-tip, .help:focus .help-tip { opacity: 1; transform: translateX(-30%) translateY(0); }
+    .reset-btn { font-size: 13px; font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .reset-btn:hover { opacity: .65; }
+    .reset-btn[hidden] { display: inline-block; visibility: hidden; pointer-events: none; }
+    .ecc-wrap, .color-row { position: relative; }
+    .reset-btn { padding: 0 2px; line-height: 1; }
+    .slider-head { display: flex; justify-content: space-between; align-items: center; height: 32px; margin-bottom: 4px; font-size: 14px; }
+    .val-lbl { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+    html, body { overflow-x: hidden; }
+    @media (max-width: 639px) {
+      .help { position: static; width: 22px; height: 22px; font-size: 12px; }
+      .help-tip, .help:hover .help-tip, .help:focus .help-tip { left: 0; transform: none; width: min(260px, 100%); bottom: calc(100% - 4px); }
+      .help-tip { pointer-events: none; }
+      .seg button { padding: 8px 18px; }
+      .card-apple { border-radius: 24px; }
+    }
+    .theme-switch { display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(127,127,127,.16); border: 1px solid var(--line); }
+    .theme-switch button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); transition: background .2s, color .2s; }
+    .theme-switch button:hover { color: var(--ink); }
+    .theme-switch button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.22); }
+    @media (max-width: 380px) { .theme-switch button { width: 38px; height: 38px; } }
+    /* ---- Scroll reveal for cards ---- */
+    .js .reveal { opacity: 0; transform: translateY(40px) scale(.97);
+      transition: opacity .8s cubic-bezier(.2,.8,.2,1), transform .8s cubic-bezier(.2,.8,.2,1); transition-delay: var(--d, 0s); will-change: opacity, transform; }
+    .js .reveal.in { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) { .js .reveal { transform: none; transition-duration: .3s; } }
+    /* ---- Silver shimmer (dark mode only) ---- */
+    [data-theme="dark"] .shine {
+      background: linear-gradient(105deg, #7d7d83 0%, #9a9aa1 30%, #ffffff 50%, #9a9aa1 70%, #7d7d83 100%);
+      background-size: 250% 100%;
+      -webkit-background-clip: text; background-clip: text;
+      -webkit-text-fill-color: transparent; color: transparent;
+      animation: shine 3.2s ease-in-out 2.4s infinite alternate;
+    }
+    @keyframes shine { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+    @media (prefers-reduced-motion: reduce) { [data-theme="dark"] .shine { animation: none; background-position: 50% 0; } }
+    /* ---- Intro splash ---- */
+    #splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); color: var(--ink);
+      animation: splashOut .7s cubic-bezier(.65,0,.35,1) 1.9s forwards; }
+    .splash-inner { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+    .splash-logo { animation: logoIn .8s cubic-bezier(.2,.8,.2,1) both; }
+    .splash-word { display: flex; font-size: clamp(40px, 9vw, 72px); font-weight: 700; letter-spacing: -0.04em; line-height: 1; overflow: hidden; padding-bottom: 6px; }
+    .splash-word span { display: inline-block; transform: translateY(110%); opacity: 0; animation: letterIn .7s cubic-bezier(.2,.8,.2,1) forwards; }
+    .splash-word span:nth-child(1) { animation-delay: .35s; }
+    .splash-word span:nth-child(2) { animation-delay: .42s; }
+    .splash-word span:nth-child(3) { animation-delay: .49s; }
+    .splash-word span:nth-child(4) { animation-delay: .56s; }
+    .splash-word span:nth-child(5) { animation-delay: .63s; }
+    .splash-word span:nth-child(6) { animation-delay: .70s; }
+    @keyframes logoIn { from { opacity: 0; transform: scale(.6) rotate(-12deg); } to { opacity: 1; transform: none; } }
+    @keyframes letterIn { to { transform: none; opacity: 1; } }
+    @keyframes splashOut { 0% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; pointer-events: none; } }
+    main { animation: pageIn .9s cubic-bezier(.2,.8,.2,1) 2.1s both; }
+    header.nav-blur { animation: pageIn .9s ease 2.1s both; }
+    @keyframes pageIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      #splash { animation-delay: .4s; animation-duration: .3s; }
+      .splash-logo, .splash-word span { animation: none; transform: none; opacity: 1; }
+      main, header.nav-blur { animation-delay: .4s; animation-duration: .3s; }
+    }
+    /* ---- Custom sliders (own fill, no clipping) ---- */
+    .range { --range-shdw: var(--ink); color: var(--ink); }
+    input[type=color] { transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s, border-color .2s; }
+    input[type=color]:hover { transform: scale(1.12); border-color: var(--ink); box-shadow: 0 0 0 4px rgba(127,127,127,.22); }
+    input[type=color]:active { transform: scale(.94); }
+    input[type=color]:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+    #err { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.4; color: var(--danger); animation: errIn .25s ease both; }
+    #err.hidden { display: none; }
+    .err-icon { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--danger); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; line-height: 1; margin-top: 1px; }
+    .field[aria-invalid="true"] { border-color: var(--ink); border-style: dashed; }
+    .shake { animation: shake .4s cubic-bezier(.36,.07,.19,.97) both; }
+    @keyframes shake { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(3px); } 30%, 50%, 70% { transform: translateX(-5px); } 40%, 60% { transform: translateX(5px); } }
+    @keyframes errIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+    .qr-stage { aspect-ratio: 1; background:#fff; border-radius: 22px; display:grid; place-items:center; padding: 18px; border:1px solid var(--line); }
+    .qr-stage canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; border-radius: 6px; }
+    input[type=color] { -webkit-appearance:none; appearance:none; width:44px; height:44px; border:1px solid var(--line); border-radius:50%; padding:0; background:none; cursor:pointer; overflow:hidden; }
+    input[type=color]::-webkit-color-swatch-wrapper { padding:0; }
+    input[type=color]::-webkit-color-swatch { border:none; border-radius:50%; }
+    input[type=color]::-moz-color-swatch { border:none; border-radius:50%; }
+    .seg { display:inline-flex; background: rgba(127,127,127,.14); border-radius: 12px; padding: 3px; }
+    .seg button { padding: 6px 14px; border-radius: 9px; font-size: 14px; font-weight: 500; }
+    .seg button { transition: background .2s, transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s, color .2s; color: var(--muted); }
+    .seg button:hover { background: rgba(127,127,127,.22); color: var(--ink); transform: translateY(-1px) scale(1.06); }
+    .seg button:active { transform: scale(.95); }
+    .seg button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+    .seg button[aria-pressed="true"] { color: var(--ink); }
+    .seg button[aria-pressed="true"]:hover { background: var(--card); }
+    .seg button[aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+    .fade-in { animation: fade .6s ease both; }
+    @keyframes fade { from { opacity:0; transform: translateY(8px);} to { opacity:1; transform:none; } }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Intro splash (plays on every load) -->
+  <div id="splash" aria-hidden="true">
+    <div class="splash-inner">
+      <svg class="splash-logo" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M20 20h.01M17 20v-3"/></svg>
+      <div class="splash-word"><span>O</span><span>p</span><span>e</span><span>n</span><span>Q</span><span>R</span></div>
+    </div>
+  </div>
+
+  <!-- Nav -->
+  <header class="nav-blur sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-5 h-16 sm:h-[72px] flex items-center justify-between">
+      <a href="#" class="font-bold text-xl sm:text-2xl tracking-tight flex items-center gap-2.5">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M20 20h.01M17 20v-3"/></svg>
+        OpenQR
+      </a>
+      <div id="themeSwitch" class="theme-switch" role="group" aria-label="Color theme">
+        <button type="button" data-mode="light" aria-label="Light" title="Light">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+        <button type="button" data-mode="system" aria-label="System" title="System">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        </button>
+        <button type="button" data-mode="dark" aria-label="Dark" title="Dark">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-5">
+    <!-- Hero -->
+    <section class="text-center pt-16 pb-12 md:pt-24 md:pb-16 fade-in">
+      <p class="text-lg sm:text-xl font-semibold muted shine mb-4">Free. Unlimited. Private.</p>
+      <h1 class="hero-title shine text-5xl sm:text-6xl md:text-7xl">Any link.<br /><span class="gradient-text">One scan away.</span></h1>
+      <p class="muted text-lg md:text-xl mt-6 max-w-xl mx-auto">Create as many QR codes as you like. No account, no limits, no watermark.</p>
+    </section>
+
+    <!-- Generator -->
+    <section class="card-apple p-6 md:p-10 grid md:grid-cols-2 gap-10">
+      <!-- Controls -->
+      <div class="flex flex-col gap-6">
+        <div>
+          <label for="url" class="text-sm font-medium block mb-2">Link or text</label>
+          <input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+                 placeholder="https://example.com" class="field w-full h-12 px-4 text-base" autofocus />
+          <p id="err" class="text-sm mt-2 hidden"></p>
+        </div>
+
+        <div class="flex gap-6 flex-wrap color-row">
+          <div>
+            <span class="text-sm font-medium mb-2 flex items-center gap-1.5">Foreground
+              <span class="help" tabindex="0" role="button" aria-label="What is foreground?">?
+                <span class="help-tip" role="tooltip"><b>The color of the QR squares.</b><br />Keep it dark so scanners can read it easily.</span>
+              </span>
+            </span>
+            <input id="fg" type="color" value="#000000" aria-label="Foreground color" />
+          </div>
+          <div>
+            <span class="text-sm font-medium mb-2 flex items-center gap-1.5">Background
+              <span class="help" tabindex="0" role="button" aria-label="What is background?">?
+                <span class="help-tip" role="tooltip"><b>The color behind the squares.</b><br />Keep it light, with strong contrast against the foreground.</span>
+              </span>
+            </span>
+            <input id="bg" type="color" value="#ffffff" aria-label="Background color" />
+          </div>
+          <div class="ecc-wrap w-full sm:w-auto">
+            <span class="text-sm font-medium mb-2 flex items-center gap-1.5">Error correction
+              <span class="help" tabindex="0" role="button" aria-label="What is error correction?">?
+                <span class="help-tip" role="tooltip">
+                  <b>How damaged a code can be and still scan.</b><br />
+                  <b>L</b> 7% · simplest code<br />
+                  <b>M</b> 15% · everyday use<br />
+                  <b>Q</b> 25% · printed codes<br />
+                  <b>H</b> 30% · stickers or logos<br />
+                  <i>Higher = denser squares.</i>
+                </span>
+              </span>
+            </span>
+            <div class="seg" id="ecc" role="group">
+              <button data-v="L" aria-pressed="false">L</button>
+              <button data-v="M" aria-pressed="true">M</button>
+              <button data-v="Q" aria-pressed="false">Q</button>
+              <button data-v="H" aria-pressed="false">H</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="slider-head"><span class="font-medium">Download size</span><span class="flex items-center gap-3"><button type="button" class="reset-btn" data-reset="size" data-default="1024" hidden>Reset</button><span id="sizeLbl" class="muted val-lbl">1024 px</span></span></div>
+          <input id="size" type="range" min="256" max="4096" step="64" value="1024" class="range range-sm" />
+        </div>
+
+        <div>
+          <div class="slider-head"><span class="font-medium">Margin</span><span class="flex items-center gap-3"><button type="button" class="reset-btn" data-reset="margin" data-default="2" hidden>Reset</button><span id="marginLbl" class="muted val-lbl">2</span></span></div>
+          <input id="margin" type="range" min="0" max="8" step="1" value="2" class="range range-sm" />
+        </div>
+      </div>
+
+      <!-- Preview -->
+      <div class="flex flex-col gap-5 items-center justify-center">
+        <div class="qr-stage w-full max-w-[340px]" id="stage">
+          <canvas id="preview" width="300" height="300"></canvas>
+        </div>
+        <div class="flex flex-wrap justify-center gap-2.5" id="actions">
+          <button id="dlPng" class="btn btn-apple btn-sm h-10 px-5 min-h-0">Download PNG</button>
+          <button id="dlSvg" class="btn btn-soft btn-sm h-10 px-5 min-h-0">Download SVG</button>
+          <button id="copy" class="btn btn-soft btn-sm h-10 px-5 min-h-0">Copy image</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="grid sm:grid-cols-3 gap-4 mt-10 mb-20">
+      <div class="card-apple p-6">
+        <h3 class="font-semibold text-lg">No limits</h3>
+        <p class="muted mt-1.5">Generate as many codes as you need, up to 4096&nbsp;px. Nothing is capped or gated.</p>
+      </div>
+      <div class="card-apple p-6">
+        <h3 class="font-semibold text-lg">Private by design</h3>
+        <p class="muted mt-1.5">Your links never leave your device. Everything is generated right in your browser.</p>
+      </div>
+      <div class="card-apple p-6">
+        <h3 class="font-semibold text-lg">Permanent</h3>
+        <p class="muted mt-1.5">Static codes with no redirects, so they never expire and never depend on us.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center text-sm muted pb-12 px-5">OpenQR — made for everyone. No sign-up required.<br />© 2026 Raiven Ramos</footer>
+
+  <div class="toast toast-center toast-bottom z-50 pointer-events-none"><div id="toast" class="alert hidden rounded-full py-2 px-5 text-sm"></div></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var state = { ecc: "M" };
+
+  // ---------- Scroll reveal (replays when cards leave and re-enter the screen) ----------
+  (function () {
+    var cards = document.querySelectorAll(".card-apple");
+    if (!("IntersectionObserver" in window)) return;
+    cards.forEach(function (el) {
+      var sibs = Array.prototype.filter.call(el.parentNode.children, function (c) { return c.classList.contains("card-apple"); });
+      el.style.setProperty("--d", (sibs.indexOf(el) * 0.12) + "s");
+      el.classList.add("reveal");
+    });
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { e.target.classList.toggle("in", e.isIntersecting); });
+    }, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
+    cards.forEach(function (el) { io.observe(el); });
+  })();
+
+  // ---------- Theme ----------
+  var mq = matchMedia("(prefers-color-scheme: dark)");
+  var mode = "system";
+  try { var saved = localStorage.getItem("theme"); if (saved === "light" || saved === "dark") mode = saved; } catch (e) {}
+  function applyTheme() {
+    var t = mode === "system" ? (mq.matches ? "dark" : "light") : mode;
+    root.setAttribute("data-theme", t);
+    $("themeSwitch").querySelectorAll("button").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.dataset.mode === mode);
+    });
+  }
+  $("themeSwitch").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    mode = b.dataset.mode;
+    try { localStorage.setItem("theme", mode); } catch (e2) {}
+    applyTheme();
+  });
+  // In System mode, follow the device live when it switches light/dark
+  (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(function () { if (mode === "system") applyTheme(); });
+  applyTheme();
+
+  // ---------- Helpers ----------
+  function normalize(v) {
+    v = v.trim();
+    if (!v) return "";
+    // Looks like a bare domain (no scheme, no spaces, has a dot) -> add https://
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(v) && !/\s/.test(v) && /^[^\s/]+\.[a-z]{2,}(\/|$|\?|#|:)/i.test(v)) return "https://" + v;
+    return v;
+  }
+  // Known link endings (country codes + common generic ones)
+  var TLDS = new Set((
+    "ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz " +
+    "de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it " +
+    "je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz " +
+    "om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sk sl sm sn so sr ss st su sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz " +
+    "ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw " +
+    "com net org edu gov mil int info biz name pro mobi asia tel travel jobs museum aero coop cat xxx post " +
+    "app dev page blog shop store online site website tech cloud ai art design studio media news live life world today agency email digital network systems solutions services company group team space fun club " +
+    "xyz top icu vip link click work works one plus wiki games game bio eco green energy health care clinic bank money finance capital fund exchange market marketing academy school education university college courses training " +
+    "photography photo photos pics gallery video movie music band radio tv fm audio fashion style beauty salon jewelry shoes clothing bike cars car auto taxi flights hotel hotels restaurant cafe coffee pizza food kitchen wine beer bar pub menu recipes " +
+    "farm garden land estate properties homes house rentals apartments realty city town zone center place church faith community social chat dating love lol ninja guru expert coach consulting legal lawyer attorney law ltd llc inc gmbh limited " +
+    "ventures holdings partners foundation charity ngo ong vote gives help support tools software codes technology engineering science lab labs build builders construction contractors repair cleaning tips guide direct download " +
+    "global international center directory domains hosting host cool rocks fan fans sale deals discount cash credit insure insurance tax accountant accountants auction bid bet casino poker bingo lotto golf tennis soccer football fit fitness yoga run " +
+    "pet pets dog vet doctor dental surgery health hospital pharmacy bible catholic gay wedding party events tickets show theater theatre film studio vision zip mov new now page best free gift gifts toys baby kids family mom men boo meme wow yes you " +
+    "ink press report review reviews study courses school science nyc london paris berlin tokyo africa asia eus cymru scot wales irish swiss vlaanderen amsterdam bayern miami vegas boston quebec"
+  ).split(/\s+/));
+  var SUGGEST = ["com", "net", "org", "edu", "gov", "info", "biz", "io", "co", "app", "dev", "ai", "me", "us", "uk", "ph"];
+  function editDist(a, b) {
+    var m = a.length, n = b.length, d = [], i, j;
+    for (i = 0; i <= m; i++) { d[i] = [i]; }
+    for (j = 0; j <= n; j++) { d[0][j] = j; }
+    for (i = 1; i <= m; i++) for (j = 1; j <= n; j++)
+      d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+    return d[m][n];
+  }
+  function suggestTld(t) {
+    var best = "", bd = 2;
+    SUGGEST.forEach(function (c) { var dd = editDist(t, c); if (dd < bd) { bd = dd; best = c; } });
+    return best;
+  }
+  // Returns an error message for input that is clearly a broken or unsafe link, or "" if it's fine.
+  function validate(raw, text) {
+    raw = raw.trim();
+    if (!raw) return "";
+    var bad = "That doesn't look like a valid link. Try something like https://example.com";
+    if (/^(javascript|data|vbscript|file):/i.test(raw)) return "This type of link isn't supported for safety. Use a normal web link.";
+    var looksLikeLink = /^https?[:;/]/i.test(raw) || /^www\./i.test(raw);
+    if (/^https?:\/\//i.test(text)) {
+      try {
+        var u = new URL(text);
+        var host = u.hostname;
+        var okHost = host === "localhost" || /^\[.*\]$/.test(host) || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || /^[^.\s]+(\.[^.\s]+)*\.[a-z]{2,}$/i.test(host);
+        if (!okHost) return bad;
+        // Commonly mistyped endings (.con, .cmo, .ocm, ...)
+        var typos = { con: "com", cmo: "com", ocm: "com", vom: "com", xom: "com", cpm: "com", cim: "com", clm: "com", comm: "com", coom: "com",
+                      nte: "net", ent: "net", ner: "net", ogr: "org", orgg: "org", orh: "org", rog: "org" };
+        var tld = host.split(".").pop().toLowerCase();
+        var isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host === "localhost" || /^\[.*\]$/.test(host);
+        if (!isIp) {
+          if (typos[tld]) return 'Did you mean ".' + typos[tld] + '"? The ending ".' + tld + '" looks like a typo.';
+          if (!TLDS.has(tld) && tld.indexOf("xn--") !== 0) {
+            var guess = suggestTld(tld);
+            return guess ? 'Did you mean ".' + guess + '"? ".' + tld + '" isn\'t a valid link ending.'
+                         : '".' + tld + '" isn\'t a valid link ending. Check your link, like example.com';
+          }
+        }
+      } catch (e) { return bad; }
+      if (/\s/.test(raw)) return "Links can't contain spaces. Remove the spaces or use %20.";
+    } else if (looksLikeLink) return bad;
+    // A word followed by a space and then ".com" / ".net" etc. is almost certainly a mistyped link
+    if (/\S\s+\.[a-z]{2,}(\/\S*)?$/i.test(raw)) return "Links can't contain spaces. Remove the space before the dot, like example.com";
+    return "";
+  }
+  function opts(extra) {
+    return Object.assign({
+      errorCorrectionLevel: state.ecc,
+      margin: +$("margin").value,
+      color: { dark: $("fg").value, light: $("bg").value }
+    }, extra || {});
+  }
+  var toastT;
+  function toast(msg) {
+    var t = $("toast");
+    t.textContent = msg; t.classList.remove("hidden");
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add("hidden"); }, 1800);
+  }
+  function download(href, name) {
+    var a = document.createElement("a"); a.href = href; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function slug(text) {
+    return text.replace(/^[a-z]+:\/\//i, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 40) || "qr";
+  }
+
+  // ---------- Render ----------
+  var ready = false;
+  function paintRanges() {
+    ["size", "margin"].forEach(function (id) {
+      var el = $(id), pct = (el.value - el.min) / (el.max - el.min) * 100;
+      el.style.setProperty("--val", pct + "%");
+    });
+  }
+  function render() {
+    paintRanges();
+    var raw = $("url").value;
+    var text = normalize(raw);
+    var input = $("url");
+    var buttons = $("actions").querySelectorAll("button");
+    var canvas = $("preview");
+    $("stage").style.background = $("bg").value;
+
+    function setError(msg) {
+      var err = $("err");
+      var had = input.getAttribute("aria-invalid") === "true";
+      if (msg) {
+        err.innerHTML = '<span class="err-icon" aria-hidden="true">!</span><span></span>';
+        err.lastChild.textContent = msg;
+        err.classList.remove("hidden");
+        input.setAttribute("aria-invalid", "true");
+        if (!had) { input.classList.remove("shake"); void input.offsetWidth; input.classList.add("shake"); }
+      } else {
+        err.classList.add("hidden");
+        input.removeAttribute("aria-invalid");
+        input.classList.remove("shake");
+      }
+    }
+    function setReady(v) {
+      ready = v;
+      buttons.forEach(function (b) { b.disabled = !v; });
+    }
+
+    var problem = validate(raw, text);
+    if (problem) {
+      setError(problem); setReady(false);
+      canvas.style.opacity = .22;
+      QRCode.toCanvas(canvas, "https://", opts({ width: 600 }), function () {});
+      return;
+    }
+    if (!text) {
+      setError(""); setReady(false);
+      canvas.style.opacity = .22;
+      QRCode.toCanvas(canvas, "https://", opts({ width: 600 }), function () {});
+      return;
+    }
+    QRCode.toCanvas(canvas, text, opts({ width: 600 }), function (e) {
+      if (e) {
+        setError("That's too long to fit in a QR code. Try a shorter link or a lower error correction level.");
+        setReady(false); canvas.style.opacity = .22;
+      } else {
+        setError(""); setReady(true); canvas.style.opacity = 1;
+      }
+    });
+  }
+
+  $("url").addEventListener("input", render);
+  ["fg", "bg", "margin"].forEach(function (id) { $(id).addEventListener("input", function () {
+    if (id === "margin") $("marginLbl").textContent = $("margin").value;
+    render();
+  }); });
+  function syncResets() {
+    document.querySelectorAll(".reset-btn").forEach(function (b) {
+      b.hidden = $(b.dataset.reset).value === b.dataset.default;
+    });
+  }
+  function syncLabels() {
+    $("sizeLbl").textContent = $("size").value + " px";
+    $("marginLbl").textContent = $("margin").value;
+  }
+  $("size").addEventListener("input", function () { syncLabels(); syncResets(); paintRanges(); });
+  $("margin").addEventListener("input", syncResets);
+  document.querySelectorAll(".reset-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $(b.dataset.reset).value = b.dataset.default;
+      syncLabels(); syncResets(); render();
+    });
+  });
+  $("ecc").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    state.ecc = b.dataset.v;
+    $("ecc").querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); });
+    render();
+  });
+
+  // ---------- Actions ----------
+  $("dlPng").addEventListener("click", function () {
+    if (!ready) return;
+    var text = normalize($("url").value);
+    QRCode.toDataURL(text, opts({ width: +$("size").value }), function (e, url) {
+      if (e) return toast("Couldn't create PNG");
+      download(url, "qr-" + slug(text) + ".png"); toast("PNG downloaded");
+    });
+  });
+  $("dlSvg").addEventListener("click", function () {
+    if (!ready) return;
+    var text = normalize($("url").value);
+    QRCode.toString(text, opts({ type: "svg" }), function (e, svg) {
+      if (e) return toast("Couldn't create SVG");
+      var url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      download(url, "qr-" + slug(text) + ".svg"); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      toast("SVG downloaded");
+    });
+  });
+  $("copy").addEventListener("click", function () {
+    if (!ready) return;
+    var text = normalize($("url").value);
+    var c = document.createElement("canvas");
+    QRCode.toCanvas(c, text, opts({ width: 1024 }), function (e) {
+      if (e) return toast("Couldn't copy");
+      c.toBlob(function (blob) {
+        if (!navigator.clipboard || !window.ClipboardItem) return toast("Copy isn't supported here");
+        navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]).then(
+          function () { toast("Copied to clipboard"); },
+          function () { toast("Copy was blocked"); });
+      });
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
